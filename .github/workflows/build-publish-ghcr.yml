@@ -1,0 +1,215 @@
+name: Build dsh image and pin versions
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'dsh-v*'
+      - 'strata-v*'
+  workflow_dispatch:
+    inputs:
+      dsh_version:
+        description: 'Version npm de @deepseek-ai/dsh (vide : la dernière version)'
+        required: false
+        default: ''
+      strata_version:
+        description: 'Version de Strata, sans "v" ni suffixe, ex. 0.2.29 (vide : la dernière release)'
+        required: false
+        default: ''
+      push:
+        description: 'Publier l image sur GHCR et épingler les versions sur main'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-pin:
+    name: Build strata-dsh (linux/amd64) and pin versions
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # ------------------------------------------------------------------------
+      # 1. Versions à construire et à épingler
+      # ------------------------------------------------------------------------
+      - name: Resolve versions
+        id: versions
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DSH: ${{ github.event.inputs.dsh_version }}
+          INPUT_STRATA: ${{ github.event.inputs.strata_version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Règle : une version explicite (input, tag) l'emporte. Sinon :
+          #  - workflow_dispatch sans input -> dernière version amont
+          #  - push sur main / tag de l'autre composant -> version épinglée sur main
+          # Seul un composant choisi par ce run est réécrit sur main : deux runs parallèles
+          # ne peuvent pas remettre l'ancienne version de l'autre composant.
+          git fetch --quiet origin main
+          compose_main() { git show origin/main:docker-compose.yml; }
+          pinned_dsh() { compose_main | sed -nE 's|^[[:space:]]*image: ghcr.io/[^/]+/strata-dsh:(.+)$|\1|p' | head -n1; }
+          pinned_strata() { compose_main | sed -nE 's|^[[:space:]]*image: ghcr.io/niko1221/strata:([0-9][^-]*)-cuda13$|\1|p' | head -n1; }
+          latest_dsh() { curl -fsSL https://registry.npmjs.org/@deepseek-ai/dsh | jq -r '."dist-tags".latest // empty' || true; }
+          latest_strata() {
+            curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              https://api.github.com/repos/Niko1221/Strata/releases/latest | jq -r '.tag_name // empty' | sed 's/^v//' || true
+          }
+
+          DSH_UPDATE=true
+          if [ -n "$INPUT_DSH" ]; then DSH_VER="$INPUT_DSH"
+          elif [[ "$GITHUB_REF" =~ ^refs/tags/dsh-v ]]; then DSH_VER="${GITHUB_REF_NAME#dsh-v}"
+          elif [ "$EVENT_NAME" == "workflow_dispatch" ]; then DSH_VER=$(latest_dsh)
+          else DSH_VER=$(pinned_dsh); DSH_UPDATE=false
+          fi
+
+          STRATA_UPDATE=true
+          if [ -n "$INPUT_STRATA" ]; then STRATA_VER="$INPUT_STRATA"
+          elif [[ "$GITHUB_REF" =~ ^refs/tags/strata-v ]]; then STRATA_VER="${GITHUB_REF_NAME#strata-v}"
+          elif [ "$EVENT_NAME" == "workflow_dispatch" ]; then STRATA_VER=$(latest_strata)
+          else STRATA_VER=$(pinned_strata); STRATA_UPDATE=false
+          fi
+
+          if [ -z "$DSH_VER" ] || [ -z "$STRATA_VER" ]; then
+            echo "::error::Impossible de résoudre les versions (dsh='$DSH_VER', Strata='$STRATA_VER')"
+            exit 1
+          fi
+          for v in "$DSH_VER" "$STRATA_VER"; do
+            if ! [[ "$v" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
+              echo "::error::Format de version inattendu : '$v'"
+              exit 1
+            fi
+          done
+
+          # Strata publie ses images lui-même : on n'épingle qu'une version dont l'image existe.
+          if ! docker manifest inspect "ghcr.io/niko1221/strata:${STRATA_VER}-cuda13" >/dev/null 2>&1; then
+            if [ "$STRATA_UPDATE" == "true" ]; then
+              echo "::warning::Image ghcr.io/niko1221/strata:${STRATA_VER}-cuda13 introuvable : Strata reste à la version épinglée."
+              STRATA_VER=$(pinned_strata); STRATA_UPDATE=false
+            else
+              echo "::error::L'image épinglée ghcr.io/niko1221/strata:${STRATA_VER}-cuda13 est introuvable."
+              exit 1
+            fi
+          fi
+
+          echo "dsh: $DSH_VER (à épingler : $DSH_UPDATE)"
+          echo "Strata: $STRATA_VER (à épingler : $STRATA_UPDATE)"
+          {
+            echo "dsh_version=$DSH_VER"
+            echo "dsh_update=$DSH_UPDATE"
+            echo "strata_version=$STRATA_VER"
+            echo "strata_update=$STRATA_UPDATE"
+          } >> "$GITHUB_OUTPUT"
+
+      # ------------------------------------------------------------------------
+      # 2. Image dsh
+      # ------------------------------------------------------------------------
+      - name: Extract Docker metadata for strata-dsh
+        id: meta_dsh
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/strata-dsh
+          tags: |
+            type=raw,value=${{ steps.versions.outputs.dsh_version }}
+            type=sha,format=short,prefix=sha-
+
+      - name: Build and push strata-dsh
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile.dsh
+          # ARM64 exclu pour l'instant.
+          platforms: linux/amd64
+          build-args: |
+            DSH_VERSION=${{ steps.versions.outputs.dsh_version }}
+          push: ${{ github.event_name != 'pull_request' && (github.event.inputs.push != 'false') }}
+          tags: ${{ steps.meta_dsh.outputs.tags }}
+          labels: ${{ steps.meta_dsh.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ------------------------------------------------------------------------
+      # 3. Épinglage sur main
+      # ------------------------------------------------------------------------
+      - name: Pin versions on main
+        # On épingle uniquement depuis main ou un tag : un build lancé depuis une branche
+        # de travail ne doit pas réécrire main.
+        if: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && github.event.inputs.push != 'false' }}
+        env:
+          DSH_VER: ${{ steps.versions.outputs.dsh_version }}
+          DSH_UPDATE: ${{ steps.versions.outputs.dsh_update }}
+          STRATA_VER: ${{ steps.versions.outputs.strata_version }}
+          STRATA_UPDATE: ${{ steps.versions.outputs.strata_update }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # Le badge shields.io échappe les tirets en les doublant.
+          DSH_BADGE="${DSH_VER//-/--}"
+          STRATA_BADGE="${STRATA_VER//-/--}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # On épingle sur la pointe de main ; si main avance entre-temps, on repart de la nouvelle pointe.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git checkout -B main origin/main
+
+            echo "Rewriting pinned versions (attempt ${attempt})..."
+            if [ "$DSH_UPDATE" == "true" ]; then
+              sed -i -E "s|image: ghcr.io/[^/]+/strata-dsh:.*|image: ghcr.io/${OWNER}/strata-dsh:${DSH_VER}|" docker-compose.yml
+              sed -i -E "s|^(DSH_VERSION \?= ).*|\1${DSH_VER}|" Makefile
+              sed -i -E "s|^(ARG DSH_VERSION=).*|\1${DSH_VER}|" Dockerfile.dsh
+              sed -i -E "s|(badge/DSH-)v[^)]*-blueviolet|\1v${DSH_BADGE}-blueviolet|" README.md README_FR.md
+            fi
+            if [ "$STRATA_UPDATE" == "true" ]; then
+              sed -i -E "s|image: ghcr.io/niko1221/strata:[^ ]*-cuda13|image: ghcr.io/niko1221/strata:${STRATA_VER}-cuda13|" docker-compose.yml
+              sed -i -E "s|^(STRATA_IMAGE \?= ghcr.io/niko1221/strata:).*|\1${STRATA_VER}-cuda13|" Makefile
+              sed -i -E "s|(badge/Strata-)v[^)]*-0ab887|\1v${STRATA_BADGE}-0ab887|" README.md README_FR.md
+            fi
+
+            if git diff --quiet; then
+              echo "Versions already pinned. No commit needed."
+              exit 0
+            fi
+
+            # Uniquement les fichiers réécrits ci-dessus : rien d'autre du runner ne part sur main.
+            git add docker-compose.yml Makefile Dockerfile.dsh README.md README_FR.md
+            MSG="chore(deps): pin"
+            [ "$DSH_UPDATE" == "true" ] && MSG="$MSG strata-dsh:${DSH_VER}"
+            [ "$STRATA_UPDATE" == "true" ] && MSG="$MSG strata:${STRATA_VER}"
+            git commit -m "$MSG [skip ci]"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push refusé (main a avancé), nouvel essai..."
+            sleep $((attempt * 5))
+          done
+
+          echo "::error::Impossible de pousser l'épinglage des versions sur main après 5 essais"
+          exit 1

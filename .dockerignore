@@ -1,0 +1,9 @@
+# Seuls Dockerfile.dsh et configs/dsh/ servent au build : tout le reste est exclu,
+# à commencer par .env qui contient la clé d'API.
+.env
+.git
+.github
+docs
+scripts
+bench-results.json
+*.md

@@ -1,0 +1,4 @@
+{
+  "defaultProvider": "strata",
+  "defaultModel": "qwen4-35b-a3b-compact"
+}

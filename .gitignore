@@ -1,0 +1,14 @@
+# Clé d'API et réglages locaux (créés par make up) : jamais commités
+.env
+
+# Résultats locaux de make bench
+bench-results.json
+
+# Caches et fichiers temporaires
+*.log
+__pycache__/
+node_modules/
+.DS_Store
+*.tmp
+*.bak
+.bench-tokenizer/

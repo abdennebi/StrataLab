@@ -1,0 +1,22 @@
+{
+  "providers": {
+    "strata": {
+      "name": "Strata Local",
+      "baseUrl": "__STRATA_BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__STRATA_API_KEY__",
+      "models": [
+        {
+          "id": "qwen4-35b-a3b-compact",
+          "name": "Qwen4-35B-A3B Compact (Strata)",
+          "contextWindow": 131072,
+          "maxTokens": 8192,
+          "input": ["text"],
+          "compat": {
+            "supportsDeveloperRole": false
+          }
+        }
+      ]
+    }
+  }
+}

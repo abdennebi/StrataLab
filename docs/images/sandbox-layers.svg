@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" role="img" aria-labelledby="title desc">
+  <title id="title">Confinement layers around the agent</title>
+  <desc id="desc">Four nested layers: the Docker container on the internal network, the nono Landlock sandbox, the dsh agent process, and a Bubblewrap namespace for each shell command. Each layer lists what it allows and what it blocks.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .name { font-size: 15px; font-weight: 600; }
+    .body { font-size: 13px; }
+    .muted { font-size: 12px; fill: #59636e; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .allow { font-size: 12px; fill: #1a7f37; font-weight: 600; }
+    .deny { font-size: 12px; fill: #cf222e; font-weight: 600; }
+    .l1 { fill: #f6f8fa; stroke: #d1d9e0; stroke-width: 1.5; }
+    .l2 { fill: #ffffff; stroke: #59636e; stroke-width: 1.5; }
+    .l3 { fill: #f6f8fa; stroke: #59636e; stroke-width: 1.5; }
+    .l4 { fill: #ffffff; stroke: #1a7f37; stroke-width: 2; }
+    .l5 { fill: #f6f8fa; stroke: #59636e; stroke-width: 1.5; stroke-dasharray: 5 3; }
+    .sep { stroke: #d1d9e0; stroke-width: 1; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f0f6fc; }
+      .muted { fill: #9198a1; }
+      .allow { fill: #3fb950; }
+      .deny { fill: #f85149; }
+      .l1 { fill: #151b23; stroke: #3d444d; }
+      .l2 { fill: #0d1117; stroke: #9198a1; }
+      .l3 { fill: #151b23; stroke: #9198a1; }
+      .l4 { fill: #0d1117; stroke: #3fb950; }
+      .l5 { fill: #151b23; stroke: #9198a1; }
+      .sep { stroke: #3d444d; }
+    }
+  </style>
+
+  <!-- Layer 1: host kernel -->
+  <rect x="10" y="10" width="980" height="450" rx="12" class="l1"/>
+  <text x="30" y="38" class="name">Host Linux kernel</text>
+  <text x="30" y="56" class="muted">Enforces every layer below: namespaces, Landlock (5.13+), cgroups</text>
+
+  <!-- Layer 2: container -->
+  <rect x="30" y="72" width="940" height="372" rx="10" class="l2"/>
+  <text x="50" y="100" class="name">1. Docker container dsh</text>
+  <text x="50" y="120" class="allow">Allows</text>
+  <text x="110" y="120" class="body">Strata at <tspan class="code">strata:8080</tspan>, the web UI through dsh-proxy</text>
+  <text x="50" y="140" class="deny">Blocks</text>
+  <text x="110" y="140" class="body">Internet, outside DNS, host services, running as root (runs as UID 1000), capabilities (<tspan class="code">cap_drop: ALL</tspan>)</text>
+
+  <!-- Layer 3: nono -->
+  <rect x="50" y="156" width="900" height="272" rx="9" class="l3"/>
+  <text x="70" y="184" class="name">2. nono: Landlock filesystem sandbox</text>
+  <text x="70" y="204" class="allow">Allows</text>
+  <text x="130" y="204" class="body">Read and write <tspan class="code">/workspace/project</tspan> (PROJECT_DIR) and <tspan class="code">/home/dsh</tspan>; read <tspan class="code">/usr/local</tspan> and system paths</text>
+  <text x="70" y="224" class="deny">Blocks</text>
+  <text x="130" y="224" class="body">Any other path, refused by the kernel even if file permissions would allow it</text>
+
+  <!-- Layer 4: agent -->
+  <rect x="70" y="240" width="860" height="172" rx="8" class="l4"/>
+  <text x="90" y="268" class="name">3. dsh agent (DeepSeek Harness)</text>
+  <text x="90" y="288" class="body">Reads and edits files, calls the model, plans the next step, runs shell commands</text>
+  <text x="90" y="306" class="muted">Everything it does inherits layers 1 and 2</text>
+
+  <!-- Layer 5: bwrap -->
+  <rect x="90" y="322" width="820" height="74" rx="7" class="l5"/>
+  <text x="110" y="348" class="name">4. Bubblewrap: one namespace per shell command</text>
+  <text x="110" y="370" class="body">Each <tspan class="code">bash</tspan>, <tspan class="code">git</tspan> or test command the agent runs gets its own unprivileged namespaces,</text>
+  <text x="110" y="386" class="body">inside the Landlock and container limits above</text>
+</svg>

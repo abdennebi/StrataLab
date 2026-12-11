@@ -1,0 +1,88 @@
+name: Upstream sync (Strata and dsh)
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: 'Lancer le build même si rien n a changé'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check upstream versions
+        id: upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          STRATA_VER=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/Niko1221/Strata/releases/latest | jq -r '.tag_name // empty' | sed 's/^v//' || true)
+          DSH_VER=$(curl -fsSL https://registry.npmjs.org/@deepseek-ai/dsh | jq -r '."dist-tags".latest // empty' || true)
+
+          # Pas de valeur de repli : une version inconnue fait échouer le job plutôt que d'épingler n'importe quoi.
+          if [ -z "$STRATA_VER" ] || [ -z "$DSH_VER" ]; then
+            echo "::error::Impossible de résoudre les versions amont (Strata='$STRATA_VER', dsh='$DSH_VER')"
+            exit 1
+          fi
+          for v in "$STRATA_VER" "$DSH_VER"; do
+            if ! [[ "$v" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
+              echo "::error::Format de version inattendu : '$v'"
+              exit 1
+            fi
+          done
+          echo "Dernière release Strata : $STRATA_VER"
+          echo "Dernière version dsh    : $DSH_VER"
+          {
+            echo "strata_version=$STRATA_VER"
+            echo "dsh_version=$DSH_VER"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Compare with pinned versions
+        id: check
+        env:
+          STRATA_VER: ${{ steps.upstream.outputs.strata_version }}
+          DSH_VER: ${{ steps.upstream.outputs.dsh_version }}
+          FORCE_BUILD: ${{ github.event.inputs.force_build }}
+        run: |
+          set -euo pipefail
+          PINNED_STRATA=$(sed -nE 's|^[[:space:]]*image: ghcr.io/niko1221/strata:([0-9][^-]*)-cuda13$|\1|p' docker-compose.yml | head -n1)
+          PINNED_DSH=$(sed -nE 's|^[[:space:]]*image: ghcr.io/[^/]+/strata-dsh:(.+)$|\1|p' docker-compose.yml | head -n1)
+          NEED=false
+          [ "$PINNED_STRATA" != "$STRATA_VER" ] && { echo "Nouvelle version de Strata : $STRATA_VER (épinglée : $PINNED_STRATA)"; NEED=true; }
+          [ "$PINNED_DSH" != "$DSH_VER" ] && { echo "Nouvelle version de dsh : $DSH_VER (épinglée : $PINNED_DSH)"; NEED=true; }
+          [ "$FORCE_BUILD" == "true" ] && NEED=true
+          [ "$NEED" == "false" ] && echo "Strata ($STRATA_VER) et dsh ($DSH_VER) sont déjà épinglés. Aucun build nécessaire."
+          echo "need_build=$NEED" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch the build
+        if: steps.check.outputs.need_build == 'true'
+        uses: actions/github-script@v9
+        env:
+          STRATA_VER: ${{ steps.upstream.outputs.strata_version }}
+          DSH_VER: ${{ steps.upstream.outputs.dsh_version }}
+        with:
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'build-publish-ghcr.yml',
+              ref: 'main',
+              inputs: {
+                dsh_version: process.env.DSH_VER,
+                strata_version: process.env.STRATA_VER,
+                // Les inputs de workflow_dispatch sont des chaînes.
+                push: 'true'
+              }
+            });

@@ -1,0 +1,35 @@
+version: 2
+updates:
+  # Actions GitHub des workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "UTC"
+    commit-message:
+      prefix: "ci(deps)"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "github-actions"
+
+  # Image de base de Dockerfile.dsh (node). L'image Strata est suivie par upstream-sync-release.yml.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:30"
+      timezone: "UTC"
+    commit-message:
+      prefix: "docker(deps)"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "docker"
+    ignore:
+      # On reste sur la ligne LTS de Node (dsh exige 22.19+) ; les versions impaires ne sont pas LTS.
+      - dependency-name: "node"
+        versions: ["23.x", "25.x", "27.x"]

@@ -1,0 +1,10 @@
+# Surcharge du profil web de dsh, appliquée avec --patch par dsh-entrypoint.sh.
+# Premier espace de travail créé par l'interface : <documentsDirectory>/deepseek-harness/default-workspace.
+# L'entrypoint en fait un lien vers /workspace/project (le projet monté). dsh enregistre le
+# chemin réel, liens résolus : l'espace de travail par défaut est donc /workspace/project.
+# Sans ce réglage, dsh cherche le dossier Documents avec xdg-user-dir, absent du conteneur,
+# et l'interface affiche « Unable to create default workspace ».
+- id: workspace-controller
+  name: "@deepseek-ai/dsh-api-workspace-controller"
+  config:
+    documentsDirectory: /home/dsh/Documents

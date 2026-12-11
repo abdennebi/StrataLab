@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "strata": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Strata",
+      "options": {
+        "baseURL": "__STRATA_BASE_URL__",
+        "apiKey": "__STRATA_API_KEY__"
+      },
+      "models": {
+        "qwen4-35b-a3b-compact": {
+          "name": "Qwen4-35B-A3B Compact (Strata)",
+          "limit": {
+            "context": 131072,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "model": "strata/qwen4-35b-a3b-compact",
+  "compaction": {
+    "auto": true,
+    "threshold": 0.8
+  }
+}

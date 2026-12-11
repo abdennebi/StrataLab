@@ -1,0 +1,65 @@
+# ==============================================================================
+# StrataLab : image de DeepSeek Harness (dsh), utilisateur non root dsh
+# ==============================================================================
+FROM node:22-bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV NODE_ENV=production
+ENV HOME=/home/dsh
+ENV DSH_HOME=/home/dsh/.dsh
+# Adresse de Strata ; la clé (STRATA_API_KEY) est fournie au démarrage par docker compose.
+ENV STRATA_BASE_URL=http://127.0.0.1:1919/v1
+
+# ------------------------------------------------------------------------------
+# Layer 1: Base System Utilities, Bubblewrap & nono CLI (Cached permanently)
+# ------------------------------------------------------------------------------
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bubblewrap \
+    git \
+    curl \
+    wget \
+    procps \
+    ca-certificates \
+    tar \
+    bash \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install pinned nono CLI globally (SHA-256 verified by installer)
+ARG NONO_VERSION=v0.83.0
+RUN curl -fsSL https://nono.sh/install.sh | NONO_VERSION=${NONO_VERSION} NONO_INSTALL_DIR=/usr/local/bin sh
+
+# ------------------------------------------------------------------------------
+# Layer 2: Create Dedicated 'dsh' Non-Root User & nono state directory
+# ------------------------------------------------------------------------------
+RUN userdel -r node 2>/dev/null || true && \
+    groupadd -g 1000 dsh && \
+    useradd -u 1000 -g dsh -m -s /bin/bash -d /home/dsh dsh && \
+    mkdir -p /home/dsh/.dsh /home/dsh/.npm /workspace/project /var/nono /etc/dsh && \
+    chown -R dsh:dsh /home/dsh /workspace /var/nono /etc/dsh
+
+WORKDIR /workspace/project
+
+# ------------------------------------------------------------------------------
+# Layer 3: Static Agent Configuration & Credentials (Cached permanently)
+# ------------------------------------------------------------------------------
+# Modèles de configuration : l'entrypoint les recopie dans ~/.dsh à chaque démarrage,
+# avec l'adresse de Strata et la vraie clé (le modèle ne contient qu'un marqueur).
+COPY --chown=dsh:dsh configs/dsh/settings.yaml /etc/dsh/settings.yaml
+COPY --chown=dsh:dsh configs/dsh/.credentials.yaml /etc/dsh/.credentials.yaml
+COPY --chmod=755 configs/dsh/dsh-entrypoint.sh /usr/local/bin/dsh-entrypoint.sh
+COPY configs/dsh/stratalab.patch.yml /usr/local/share/stratalab/dsh.patch.yml
+RUN chmod 600 /etc/dsh/.credentials.yaml
+
+EXPOSE 8080
+
+# ------------------------------------------------------------------------------
+# Layer 4 (TOP LAYER ONLY): DSH Package Installation (~15 MB, rebuilds in ~3s)
+# ------------------------------------------------------------------------------
+ARG DSH_VERSION=0.2.2-rc.5
+RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} --omit=dev --no-audit --no-fund
+
+# Switch to unprivileged dsh user
+USER dsh
+
+ENTRYPOINT ["/usr/local/bin/dsh-entrypoint.sh"]
+CMD ["--port", "8080", "--no-open"]

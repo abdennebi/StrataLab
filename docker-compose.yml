@@ -1,0 +1,122 @@
+services:
+  strata:
+    # Image officielle de Strata (https://github.com/Niko1221/Strata), épinglée par le CI.
+    image: ghcr.io/niko1221/strata:0.2.29-cuda13
+    container_name: strata-server
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${STRATA_PORT:-1919}:8080"
+    # default : accès internet (téléchargement du modèle) et port publié sur l'hôte.
+    # agents : réseau interne partagé avec dsh, sans accès extérieur.
+    networks:
+      - default
+      - agents
+    # Strata verrouille en RAM (pinned) les experts qui ne tiennent pas sur la carte et la
+    # table PLE : memlock illimité, comme le demande sa documentation Docker.
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    shm_size: 2g
+    stop_grace_period: 120s
+    environment:
+      # Clé exigée par Strata, générée par make up dans .env (jamais commitée).
+      - API_KEY=${STRATA_API_KEY:?STRATA_API_KEY manquante, lancez make up qui la crée dans .env}
+      - FAMILY=qwen4-35b-a3b
+      # Compact (11,5 Go) répartit les experts entre la VRAM et la RAM : il démarre dès 6 Go de VRAM.
+      - MODEL=${STRATA_MODEL:-Compact}
+      - VISION=${STRATA_VISION:-off}
+      # Vides : Strata choisit le plus grand contexte et le parallélisme qui tiennent sur la carte.
+      - CONTEXT=${STRATA_CONTEXT:-}
+      - PARALLEL=${STRATA_PARALLEL:-}
+    volumes:
+      - strata_data:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # Le healthcheck de l'image (/v1/models avec la clé, modèle chargé) est gardé ; on le
+    # sonde plus souvent pendant le démarrage pour que dsh parte dès que le modèle répond.
+    # start_period couvre le premier téléchargement du modèle.
+    healthcheck:
+      test: ["CMD", "/opt/strata/healthcheck.sh"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 2h
+      start_interval: 5s
+
+  dsh:
+    image: ghcr.io/abdennebi/strata-dsh:0.2.2-rc.5
+    build:
+      context: .
+      dockerfile: Dockerfile.dsh
+    container_name: dsh-web
+    restart: unless-stopped
+    # Moindre privilège : remplace `privileged: true` en autorisant uniquement
+    # les syscalls requis par Landlock (nono) et les user namespaces (bubblewrap)
+    # sans exposer les périphériques /dev de l'hôte.
+    cap_drop:
+      - ALL
+    security_opt:
+      - seccomp:unconfined
+      - apparmor:unconfined
+    # Isolation réseau : dsh n'est relié qu'au réseau interne "agents". L'agent
+    # joint Strata par son nom de service, mais n'a ni accès internet ni accès
+    # au réseau de l'hôte. L'interface web est publiée par le relais dsh-proxy.
+    networks:
+      - agents
+    environment:
+      - STRATA_BASE_URL=http://strata:8080/v1
+      - STRATA_API_KEY=${STRATA_API_KEY:?STRATA_API_KEY manquante, lancez make up qui la crée dans .env}
+      # dsh web refuse 0.0.0.0 : "auto" = adresse du conteneur sur le réseau agents.
+      - DSH_BIND_HOST=auto
+      # Adresse ouverte dans le navigateur, acceptée par le contrôle d'origine de dsh.
+      - DSH_PUBLIC_URL=http://127.0.0.1:${DSH_PORT:-8080}/
+    volumes:
+      # Répertoire de travail de l'agent (par défaut : ce dépôt). Ex : PROJECT_DIR=~/mon-projet make up
+      # Il doit exister et être accessible en écriture à l'UID 1000 (utilisateur dsh du conteneur).
+      # create_host_path: false évite que Docker le crée en root s'il n'existe pas.
+      - type: bind
+        source: ${PROJECT_DIR:-.}
+        target: /workspace/project
+        bind:
+          create_host_path: false
+      - dsh_data:/home/dsh/.dsh
+    depends_on:
+      strata:
+        condition: service_healthy
+
+  # Relais TCP minimal : seul pont entre l'hôte (127.0.0.1:DSH_PORT, 8080 par défaut) et l'interface
+  # web de dsh sur le réseau interne. Sans privilège et en lecture seule.
+  dsh-proxy:
+    image: alpine/socat:1.8.0.3
+    container_name: dsh-proxy
+    restart: unless-stopped
+    command: ["TCP-LISTEN:8080,fork,reuseaddr", "TCP:dsh:8080"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${DSH_PORT:-8080}:8080"
+    networks:
+      - default
+      - agents
+    depends_on:
+      - dsh
+
+networks:
+  agents:
+    internal: true
+
+volumes:
+  strata_data:
+    name: stratalab_strata_data
+  dsh_data:
+    name: stratalab_dsh_data

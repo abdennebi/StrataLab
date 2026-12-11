@@ -1,0 +1,35 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: ShellCheck
+        run: shellcheck -S warning scripts/*.sh configs/dsh/dsh-entrypoint.sh
+
+      - name: Hadolint (Dockerfile.dsh)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile.dsh
+          failure-threshold: error
+
+      - name: Validate docker-compose.yml
+        # La vraie clé vient de .env (make up) ; une valeur factice suffit pour valider le fichier.
+        env:
+          STRATA_API_KEY: lint-placeholder-key
+        run: docker compose config --quiet
+
+      - name: Validate JSON configs
+        run: for f in configs/opencode/config.json configs/pi/*.json; do jq empty "$f"; done

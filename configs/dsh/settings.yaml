@@ -1,0 +1,28 @@
+agent-default-model:
+  provider: strata
+  model: qwen4-35b-a3b-compact
+
+llm-deepseek:
+  baseURL: http://127.0.0.1:1919/v1
+
+llm-pi-ai:
+  providers:
+    strata:
+      displayName: "Strata Local (Qwen4 35B-A3B Compact)"
+      api: openai-completions
+      apiKeyEnv: STRATA_API_KEY
+      baseURL: http://127.0.0.1:1919/v1
+      defaultContextWindow: 131072
+      defaultMaxTokens: 8192
+      models:
+        - id: qwen4-35b-a3b-compact
+          name: "Qwen4-35B-A3B Compact (Strata)"
+          contextWindow: 131072
+          maxTokens: 8192
+          input:
+            - text
+          compat:
+            supportsDeveloperRole: false
+
+ui-onboarding:
+  welcomeNoticeVersion: 2026-08-13.1

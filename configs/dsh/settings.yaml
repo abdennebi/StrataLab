@@ -14,6 +14,9 @@ llm-pi-ai:
       baseURL: http://127.0.0.1:1919/v1
       defaultContextWindow: 131072
       defaultMaxTokens: 8192
+      # Réflexion par défaut : low. Qwen4-35B-A3B n'a que off, low, high
+      # (son défaut) et xhigh ; le niveau se change dans le sélecteur de dsh.
+      reasoning: low
       models:
         - id: qwen4-35b-a3b-compact
           name: "Qwen4-35B-A3B Compact (Strata)"
@@ -21,8 +24,15 @@ llm-pi-ai:
           maxTokens: 8192
           input:
             - text
+          reasoningEfforts:
+            off: "off"
+            low: low
+            high: high
+            xhigh: xhigh
           compat:
             supportsDeveloperRole: false
+            supportsReasoningEffort: true
+            thinkingFormat: openai
 
 ui-onboarding:
   welcomeNoticeVersion: 2026-08-13.1

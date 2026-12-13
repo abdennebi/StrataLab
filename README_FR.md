@@ -21,6 +21,7 @@
 - [Démarrage rapide](#démarrage-rapide)
 - [Utiliser l'agent](#utiliser-lagent)
 - [Modèle de sécurité](#modèle-de-sécurité)
+- [Le modèle et sa quantification](#le-modèle-et-sa-quantification)
 - [Un modèle de 35B sur 8 Go de VRAM](#un-modèle-de-35b-sur-8-go-de-vram)
 - [Performances](#performances)
 - [Dépannage](#dépannage)
@@ -150,6 +151,18 @@ services:
 ```
 
 **Espace de travail.** L'agent peut lire et modifier tout `PROJECT_DIR`, qui vaut par défaut ce dépôt. Le dossier doit déjà exister (sinon la stack refuse de démarrer) et être accessible en écriture à l'UID 1000, l'utilisateur `dsh`. Si votre UID est différent, donnez-lui accès, par exemple avec `setfacl -R -m u:1000:rwX ~/mon-projet`.
+
+## Le modèle et sa quantification
+
+Le modèle est [Qwen4-35B-A3B](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata) (BF16 à l'origine) dans le pack **Compact** de Strata, un fichier `.strata` de 11,49 Go (format `strata_v1.2`, exécuté par le moteur `q4_lite` de Strata). Sa quantification est propre à Strata, ce n'est pas un GGUF :
+
+- **Environ 2,13 bits par poids d'expert en moyenne**, contre 16 pour l'original. La précision varie : les experts les plus utilisés et les premières et dernières couches reçoivent plus de bits. 64,1 % des experts sont stockés à 1,81 bit par poids, 25,2 % à 2,19 bits, 7,7 % à 3,19 et 4,19 bits, et 3,1 % à 4,19 bits.
+- **Entraînement conscient de la quantification** : le pack a été entraîné pour fonctionner à cette précision, pas seulement arrondi.
+- **Fichiers annexes** : la table de correspondance PLE en Q4 (11,52 Go, en RAM uniquement ; Strata prend la version Q8_0, 21,76 Go, sur les machines qui ont beaucoup de RAM), le drafter MTP (0,38 Go, `--spec 2`) et un cache KV int8 pour un contexte de 131 072 tokens.
+
+Compact échange de la qualité contre de la place. Sur le test de 36 prompts de Strata, il choisit le même token suivant que le modèle original dans 89,3 % des cas, contre 96,8 % pour Balanced et 97,6 % pour Ultra ([source](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata#how-close-is-each-pack-to-the-original)). `STRATA_MODEL` permet de changer de pack : les plus gros répartissent aussi leurs experts en RAM, mais ils sont deux à trois fois plus lourds et plus lents sur une carte de 8 Go.
+
+**Niveau de réflexion.** Le modèle accepte quatre niveaux : `off`, `low`, `high` (le défaut de Strata quand la requête n'en indique aucun) et `xhigh` ; il n'y a pas de `medium`. L'interface web de dsh est en `low` par défaut et propose un sélecteur à côté du nom du modèle pour en changer à tout moment. OpenCode, Pi et Hermes ne choisissent pas de niveau pour ce modèle : ils tournent donc en `high` (le `reasoning_effort: medium` de Hermes vise OpenRouter et Nous Portal, et Strata traiterait de toute façon `medium` comme `high`). Avec le pack Compact, préférez `high` pour les tâches de code ou de raisonnement exigeantes.
 
 ## Un modèle de 35B sur 8 Go de VRAM
 

@@ -21,6 +21,7 @@
 - [Quick start](#quick-start)
 - [Using the agent](#using-the-agent)
 - [Security model](#security-model)
+- [The model and its quantization](#the-model-and-its-quantization)
 - [Running a 35B model on 8 GB of VRAM](#running-a-35b-model-on-8-gb-of-vram)
 - [Performance](#performance)
 - [Troubleshooting](#troubleshooting)
@@ -150,6 +151,18 @@ services:
 ```
 
 **Workspace.** The agent can read and modify everything in `PROJECT_DIR`, which defaults to this repository. The directory must already exist (the stack refuses to start otherwise) and be writable by UID 1000, the `dsh` user. If your UID is different, grant access, for example with `setfacl -R -m u:1000:rwX ~/my-project`.
+
+## The model and its quantization
+
+The model is [Qwen4-35B-A3B](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata) (BF16 originally) in Strata's **Compact** pack, a 11.49 GB `.strata` file (format `strata_v1.2`, run by Strata's `q4_lite` engine). Its quantization is Strata's own, not a GGUF:
+
+- **About 2.13 bits per expert weight on average**, against 16 in the original. The precision varies: the experts used most often and the first and last layers get more bits. 64.1 % of the experts are stored at 1.81 bits per weight, 25.2 % at 2.19 bits, 7.7 % at 3.19 and 4.19 bits, and 3.1 % at 4.19 bits.
+- **Quantization-aware training**: the pack was trained to work at this precision, not only rounded.
+- **Side files**: the PLE lookup table in Q4 (11.52 GB, host RAM only; Strata takes the Q8_0 version, 21.76 GB, on machines with plenty of RAM), the MTP drafter (0.38 GB, `--spec 2`), and an int8 KV cache for a 131,072-token context.
+
+Compact trades quality for size. On Strata's 36-prompt test it picks the same next token as the original model 89.3 % of the time, against 96.8 % for Balanced and 97.6 % for Ultra ([source](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata#how-close-is-each-pack-to-the-original)). Set `STRATA_MODEL` to change pack: the larger ones also spread their experts over host RAM, but they are two to three times heavier and slower on an 8 GB card.
+
+**Reasoning effort.** The model accepts four levels: `off`, `low`, `high` (Strata's default when a request names none) and `xhigh`; there is no `medium`. The dsh web UI defaults to `low` and has a selector next to the model name to change it at any time. OpenCode, Pi and Hermes do not pick a level for this model, so they run at `high` (Hermes's `reasoning_effort: medium` targets OpenRouter and Nous Portal, and Strata would treat `medium` as `high` anyway). With the Compact pack, prefer `high` for demanding code or reasoning tasks.
 
 ## Running a 35B model on 8 GB of VRAM
 

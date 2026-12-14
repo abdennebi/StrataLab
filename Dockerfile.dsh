@@ -55,7 +55,7 @@ EXPOSE 8080
 # ------------------------------------------------------------------------------
 # Layer 4 (TOP LAYER ONLY): DSH Package Installation (~15 MB, rebuilds in ~3s)
 # ------------------------------------------------------------------------------
-ARG DSH_VERSION=0.2.2-rc.5
+ARG DSH_VERSION=0.3.0-rc.1
 RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} --omit=dev --no-audit --no-fund
 
 # Switch to unprivileged dsh user

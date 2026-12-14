@@ -12,7 +12,7 @@ STRATA_PORT ?= 1919
 DSH_PORT ?= 8080
 REGISTRY ?= ghcr.io
 OWNER ?= abdennebi
-DSH_VERSION ?= 0.2.2-rc.5
+DSH_VERSION ?= 0.3.0-rc.1
 PLATFORMS ?= linux/amd64
 # Transmis à docker compose (ports publiés et adresse acceptée par dsh).
 export STRATA_PORT

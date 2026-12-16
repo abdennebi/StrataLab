@@ -2,7 +2,7 @@
 
 [![Build and pin](https://github.com/abdennebi/StrataLab/actions/workflows/build-publish-ghcr.yml/badge.svg)](https://github.com/abdennebi/StrataLab/actions/workflows/build-publish-ghcr.yml)
 [![Lint](https://github.com/abdennebi/StrataLab/actions/workflows/lint.yml/badge.svg)](https://github.com/abdennebi/StrataLab/actions/workflows/lint.yml)
-[![Strata](https://img.shields.io/badge/Strata-v0.2.31-0ab887.svg)](https://github.com/Niko1221/Strata)
+[![Strata](https://img.shields.io/badge/Strata-v0.2.32-0ab887.svg)](https://github.com/Niko1221/Strata)
 [![DeepSeek Harness](https://img.shields.io/badge/DSH-v0.3.0--rc.2-blueviolet.svg)](https://github.com/deepseek-ai/deepseek-harness)
 [![Kernel Landlock LSM](https://img.shields.io/badge/nono-Landlock%20Kernel%20Sandbox-success.svg)](https://nono.sh)
 [![Docker AMD64](https://img.shields.io/badge/Architecture-AMD64-blue.svg)](https://github.com/abdennebi/StrataLab/pkgs/container/strata-dsh)

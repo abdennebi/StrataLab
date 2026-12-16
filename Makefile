@@ -6,13 +6,13 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 # Variables
-STRATA_IMAGE ?= ghcr.io/niko1221/strata:0.2.32-cuda13
+STRATA_IMAGE ?= ghcr.io/niko1221/strata:0.2.33-cuda13
 STRATA_MODEL_ID ?= qwen4-35b-a3b-compact
 STRATA_PORT ?= 1919
 DSH_PORT ?= 8080
 REGISTRY ?= ghcr.io
 OWNER ?= abdennebi
-DSH_VERSION ?= 0.3.0-rc.2
+DSH_VERSION ?= 0.3.0-rc.3
 PLATFORMS ?= linux/amd64
 # Transmis à docker compose (ports publiés et adresse acceptée par dsh).
 export STRATA_PORT

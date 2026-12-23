@@ -1,7 +1,7 @@
 services:
   strata:
     # Image officielle de Strata (https://github.com/Niko1221/Strata), épinglée par le CI.
-    image: ghcr.io/niko1221/strata:0.2.40-cuda13
+    image: ghcr.io/niko1221/strata:0.2.41-cuda13
     container_name: strata-server
     restart: unless-stopped
     ports:

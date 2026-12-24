@@ -6,7 +6,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 # Variables
-STRATA_IMAGE ?= ghcr.io/niko1221/strata:0.2.41-cuda13
+STRATA_IMAGE ?= ghcr.io/niko1221/strata:0.2.42-cuda13
 STRATA_MODEL_ID ?= qwen4-35b-a3b-compact
 STRATA_PORT ?= 1919
 DSH_PORT ?= 8080

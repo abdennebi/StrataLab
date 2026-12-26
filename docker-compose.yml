@@ -50,7 +50,7 @@ services:
       start_interval: 5s
 
   dsh:
-    image: ghcr.io/abdennebi/strata-dsh:0.3.0-rc.4
+    image: ghcr.io/abdennebi/strata-dsh:0.3.0-rc.5
     build:
       context: .
       dockerfile: Dockerfile.dsh

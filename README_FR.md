@@ -3,7 +3,7 @@
 [![Build and pin](https://github.com/abdennebi/StrataLab/actions/workflows/build-publish-ghcr.yml/badge.svg)](https://github.com/abdennebi/StrataLab/actions/workflows/build-publish-ghcr.yml)
 [![Lint](https://github.com/abdennebi/StrataLab/actions/workflows/lint.yml/badge.svg)](https://github.com/abdennebi/StrataLab/actions/workflows/lint.yml)
 [![Strata](https://img.shields.io/badge/Strata-v0.2.44-0ab887.svg)](https://github.com/Niko1221/Strata)
-[![DeepSeek Harness](https://img.shields.io/badge/DSH-v0.3.0--rc.4-blueviolet.svg)](https://github.com/deepseek-ai/deepseek-harness)
+[![DeepSeek Harness](https://img.shields.io/badge/DSH-v0.3.0--rc.5-blueviolet.svg)](https://github.com/deepseek-ai/deepseek-harness)
 [![Landlock LSM Noyau](https://img.shields.io/badge/nono-Confinement%20Noyau%20Landlock-success.svg)](https://nono.sh)
 [![Docker AMD64](https://img.shields.io/badge/Architecture-AMD64-blue.svg)](https://github.com/abdennebi/StrataLab/pkgs/container/strata-dsh)
 [![CUDA 13](https://img.shields.io/badge/NVIDIA-CUDA%2013-green.svg)](https://developer.nvidia.com/cuda-toolkit)
